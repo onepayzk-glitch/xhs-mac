@@ -506,6 +506,101 @@ enum ReaderStyle {
           margin-right: auto !important;
         }
 
+        /* ===================== 多图翻页 ===================== */
+        /* 站点自带的左右箭头 60×60 但几乎透明，只有悬停才看得见；
+           这里改成常显的深色圆形按钮，边缘高对比，点哪儿都很明确。 */
+        html.__xhs-themed .arrow-controller {
+          width: 46px !important;
+          height: 46px !important;
+          border-radius: 50% !important;
+          background: rgba(0, 0, 0, 0.45) !important;
+          border: 1px solid rgba(255, 255, 255, 0.2) !important;
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
+          opacity: 1 !important;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          transition: background-color 0.16s ease, transform 0.16s ease !important;
+        }
+        html.__xhs-themed .arrow-controller:hover {
+          background: var(--xhs-accent, #ff2442) !important;
+          transform: scale(1.06);
+        }
+        html.__xhs-themed .arrow-controller.forbidden {
+          opacity: 0 !important;
+          pointer-events: none !important;
+        }
+        html.__xhs-themed .arrow-controller .arrow,
+        html.__xhs-themed .arrow-controller svg {
+          filter: brightness(0) invert(1) !important;
+          width: 18px !important;
+          height: 18px !important;
+          margin: 0 !important;
+        }
+
+        /* 页码点原本 12×24、贴在图底白底上，看不出来；改成玻璃胶囊里的小圆点 */
+        html.__xhs-themed .slider-pagination-container.pagination-media-container {
+          display: flex !important;
+          justify-content: center !important;
+          align-items: flex-end !important;
+          height: auto !important;
+          min-height: 40px !important;
+          padding-bottom: 14px !important;
+        }
+        html.__xhs-themed .pagination-list {
+          display: flex !important;
+          align-items: center !important;
+          gap: 6px !important;
+          height: auto !important;
+          padding: 6px 10px !important;
+          border-radius: 999px !important;
+          background: rgba(0, 0, 0, 0.45) !important;
+          backdrop-filter: blur(6px);
+        }
+        html.__xhs-themed .pagination-item {
+          width: 6px !important;
+          height: 6px !important;
+          border-radius: 999px !important;
+          background: rgba(255, 255, 255, 0.5) !important;
+          transition: width 0.16s ease, background-color 0.16s ease !important;
+        }
+        html.__xhs-themed .pagination-item.active {
+          width: 16px !important;
+          background: #ffffff !important;
+        }
+
+        /* 自绘左右翻页按钮：站点那对箭头只有悬停才出现、对比度也低，
+           这里直接常显两个大圆按钮，手感按 macOS 阅读器来。 */
+        .xhs-nav-btn {
+          position: absolute;
+          top: 50%;
+          transform: translateY(-50%);
+          z-index: 9;
+          width: 46px;
+          height: 46px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          border-radius: 50%;
+          background: rgba(0, 0, 0, 0.42);
+          color: #ffffff;
+          cursor: pointer;
+          backdrop-filter: blur(6px);
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+          opacity: 0.92;
+          transition: background-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
+        }
+        .xhs-nav-btn.prev { left: 14px; }
+        .xhs-nav-btn.next { right: 14px; }
+        .xhs-nav-btn:hover {
+          background: var(--xhs-accent, #ff2442);
+          border-color: transparent;
+          opacity: 1;
+        }
+        .xhs-nav-btn:active { transform: translateY(-50%) scale(0.94); }
+
         /* ===================== 动效 ===================== */
         html.__xhs-reduce-motion *,
         html.__xhs-reduce-motion *::before,
@@ -1105,6 +1200,65 @@ enum ReaderStyle {
 
           ensureBase();
           watchMenu();
+          mountCarousel();
+
+          // 多图翻页：在图片区常显一对大号左右按钮。
+          // 优先直接调 Swiper 实例翻页，取不到再回退到站点箭头。
+          function mountCarousel() {
+            var stage = document.querySelector('.xhs-slider-container');
+            if (!stage || stage.__xhsNav) { return; }
+
+            var make = function (dir) {
+              var btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'xhs-nav-btn ' + (dir < 0 ? 'prev' : 'next');
+              btn.setAttribute('aria-label', dir < 0 ? '上一张' : '下一张');
+              btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none"' +
+                ' stroke="currentColor" stroke-width="2.4" stroke-linecap="round"' +
+                ' stroke-linejoin="round"><polyline points="' +
+                (dir < 0 ? '15 18 9 12 15 6' : '9 18 15 12 9 6') + '"/></svg>';
+              btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var sw = stage.querySelector('.swiper');
+                var inst = sw && (sw.swiper || sw.__swiper__);
+                if (inst && typeof inst.slideNext === 'function') {
+                  if (dir < 0) { inst.slidePrev(); } else { inst.slideNext(); }
+                  return;
+                }
+                var fallback = document.querySelector('.arrow-controller.' + (dir < 0 ? 'left' : 'right'));
+                if (fallback) { fallback.click(); }
+              }, true);
+              stage.appendChild(btn);
+              return btn;
+            };
+
+            var nav = { prev: make(-1), next: make(1) };
+            stage.__xhsNav = nav;
+
+            var sync = function () {
+              var total = stage.querySelectorAll('.pagination-item').length;
+              var show = total > 1;
+              nav.prev.style.display = show ? 'flex' : 'none';
+              nav.next.style.display = show ? 'flex' : 'none';
+            };
+            new MutationObserver(sync).observe(stage, {
+              subtree: true, attributes: true, attributeFilter: ['class']
+            });
+            sync();
+          }
+
+          document.addEventListener('keydown', function (e) {
+            if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+            var tag = (e.target && e.target.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) { return; }
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') { return; }
+            var side = e.key === 'ArrowLeft' ? '.arrow-controller.left' : '.arrow-controller.right';
+            var btn = document.querySelector('.xhs-slider-container ' + side);
+            if (!btn || String(btn.className).indexOf('forbidden') >= 0) { return; }
+            btn.click();
+            e.preventDefault();
+          }, true);
 
           // 路由切换即时响应：站点用 history API 改地址，不必等轮询。
           // 只挂一次 pushState / replaceState，60ms 后补一次增量着色。
@@ -1112,6 +1266,7 @@ enum ReaderStyle {
             var bump = function () {
               setTimeout(function () {
                 ensureReadingEntry();
+                mountCarousel();
                 if (current) { enqueueTint(document.body); }
               }, 60);
             };
@@ -1130,6 +1285,7 @@ enum ReaderStyle {
           var lastFeeds = null;
           setInterval(function () {
             ensureReadingEntry();
+            mountCarousel();
             var fc = document.querySelector('.feeds-container');
             if (fc !== lastFeeds) {
               lastFeeds = fc;

@@ -167,6 +167,10 @@ final class WebViewController: NSViewController {
             configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         }
 
+        // 未读角标脚本要往原生侧回传数字，必须先把消息处理器挂上，
+        // 否则 postMessage 会直接抛异常，角标永远不更新。
+        configuration.userContentController.add(badgeHandler, name: "xhsBadge")
+
         installUserScripts(configuration.userContentController,
                            settings: SettingsModel.shared.settings)
 
