@@ -26,7 +26,7 @@ This takes a different route: **load the site in the system's own WKWebView and 
 
 **Reading**
 
-- 2–8 masonry columns based on window width, instead of a fixed four
+- Column count follows the window width (five columns at 1200 px with the sidebar collapsed); the site re-flows on resize
 - Sidebar narrowed to exactly the icon-and-label width; collapsible with `⌘\`
 - Custom typeface and size, with separate scaling for body, headings, and secondary text
 - Optional maximum content width so lines don't run the full width on a large display
@@ -115,6 +115,8 @@ In one sentence: **the site is not modified, only its stylesheet is.**
 - `Sources/ReadingSettings.swift` — theme definitions and settings persistence
 - `Sources/SettingsView.swift` — SwiftUI settings panel hosted in AppKit via `NSHostingView`
 - `Sources/MainWindowController.swift` — window and titlebar buttons
+
+**Why the feed isn't re-flowed into six columns**: cramming the cards into 5–6 CSS columns looks nicer, but the site's feed is a virtual list — it decides "reached the bottom" from its own absolute coordinates. Once the geometry is overridden the two no longer agree, it believes you are still mid-list, and **it never loads the next page** (measured: stuck at 30 notes all the way down). So layout stays with the site; this project only touches color, type, spacing, and sidebar width.
 
 The hard part of a dark theme isn't the palette; it's that **the site hard-codes colors inside component styles**, so class-based overrides never cover everything. Instead, the runtime walks the DOM, reads each element's real color via `getComputedStyle`, and decides what to change:
 

@@ -211,7 +211,7 @@ private struct TypographyTab: View {
 
                 Section {
                     Toggle("内容随窗口自动适配列数", isOn: $model.settings.autoFit)
-                    Text("关闭后恢复官方默认的四列固定宽度。")
+                    Text("列数由站点按窗口宽度自行计算，改窗口大小或收起侧栏后会重新排。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 

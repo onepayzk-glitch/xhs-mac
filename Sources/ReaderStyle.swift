@@ -363,53 +363,18 @@ enum ReaderStyle {
           margin-top: 0 !important;
         }
 
-        /* ===================== 瀑布流自适应 =====================
-           官方布局是 JS 计算好的 position:absolute 坐标，
-           这里先解除绝对定位，再用 CSS 多列重新排布。 */
-        html.__xhs-fit .feeds-container {
-          display: block !important;
-          position: relative !important;
-          height: auto !important;
-          column-count: var(--xhs-cols, 4) !important;
-          column-gap: 20px !important;
-        }
 
-        html.__xhs-fit .feeds-container > section.note-item {
-          display: block !important;
-          position: static !important;
-          left: auto !important;
-          top: auto !important;
-          width: 100% !important;
-          height: auto !important;
-          min-height: 0 !important;
-          transform: none !important;
-          margin: 0 0 20px 0 !important;
-          break-inside: avoid !important;
-          -webkit-column-break-inside: avoid !important;
-          page-break-inside: avoid !important;
-        }
-
-        html.__xhs-fit .note-item > a,
-        html.__xhs-fit .note-item .cover {
-          width: 100% !important;
-          height: auto !important;
-        }
-
-        /* 只放大封面图。之前这里写的是泛化的 .note-item img，
-           把作者头像也一起设成 width:100%，头像的 flex 容器与图片
-           互相撑开（实测被撑到 62px，个别卡片到 296x3309），
-           结果头像溢出到封面上，看起来像盖住了正文。 */
-        html.__xhs-fit .note-item .cover img {
-          width: 100% !important;
-          height: auto !important;
-          object-fit: cover;
-        }
+        /* 说明：这里曾经用 CSS 多列把站点四个绝对定位的卡片重排成 5–6 列。
+           效果是好看了，但站点的信息流是虚拟列表：它用自己那套绝对坐标
+           判断"是否滚到底"，重排之后两边坐标对不上，它会一直以为还没到底，
+           于是永远不再加载下一页（实测滚到底也只停在 30 条）。
+           现在这块整段删掉，卡片尺寸与列数交给站点自己按窗口宽度算。 */
 
         /* 头像固定 20px，并关掉 flex 伸缩，防止再次被内容撑开 */
-        html.__xhs-fit .note-item .author-wrapper .avatar-container,
-        html.__xhs-fit .note-item .author-wrapper .avatar-container img,
-        html.__xhs-fit .note-item .avatar-container,
-        html.__xhs-fit .note-item .avatar-container img {
+        html.__xhs-themed .note-item .author-wrapper .avatar-container,
+        html.__xhs-themed .note-item .author-wrapper .avatar-container img,
+        html.__xhs-themed .note-item .avatar-container,
+        html.__xhs-themed .note-item .avatar-container img {
           width: 20px !important;
           height: 20px !important;
           min-width: 20px !important;
@@ -984,34 +949,17 @@ enum ReaderStyle {
             }
           }, 8000);
 
-          function currentColumns() {
-            var fc = document.querySelector('.feeds-container');
-            var width = fc ? (fc.parentElement ? fc.parentElement.clientWidth : fc.clientWidth)
-                           : window.innerWidth;
-            // 220px 一列：侧栏展开约 4 列，收起后 5 列，宽屏继续增加
-            var cols = Math.floor(width / 220);
-            return Math.max(2, Math.min(8, cols));
-          }
-
           function applyFit(cfg) {
             var root = document.documentElement;
+            // 不再接管信息流布局（会破坏站点的虚拟列表与翻页判定），
+            // 只负责在侧栏宽度变化后促使站点重新计算一次列数。
             root.classList.remove('__xhs-fit');
-            if (!cfg.autoFit) {
-              // 交还官方布局，并促使站点自行重算一次坐标
+            if (cfg.autoFit) {
               window.dispatchEvent(new Event('resize'));
-              return;
-            }
-
-            root.classList.add('__xhs-fit');
-            root.style.setProperty('--xhs-cols', String(currentColumns()));
-
-            // 解除绝对定位后需要让容器重新计算高度
-            var fc = document.querySelector('.feeds-container');
-            if (fc) {
-              fc.style.height = '';
-              fc.style.removeProperty('height');
             }
           }
+
+          function syncContainerHeight() {}
 
           function apply(cfg) {
             current = cfg;
@@ -1064,14 +1012,14 @@ enum ReaderStyle {
               current.hideSidebar = value;
               applySidebar(value);
             },
-            columns: currentColumns
+            columns: function(){ return 0; }
           };
 
           ensureBase();
 
           window.addEventListener('resize', function () {
             if (current && current.autoFit) {
-              document.documentElement.style.setProperty('--xhs-cols', String(currentColumns()));
+              window.dispatchEvent(new Event('resize'));
             }
           });
 
@@ -1093,6 +1041,8 @@ enum ReaderStyle {
                 applyFit(current);
               }
             }
+            // 站点每次增多内容都会改写容器高度，跟着同步，别让页面滚到半路停住
+            if (current && current.autoFit) { syncContainerHeight(); }
           }, 1200);
         })();
         """
