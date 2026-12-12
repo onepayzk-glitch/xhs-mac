@@ -795,6 +795,9 @@ enum ReaderStyle {
           function analyzeEl(e) {
             var tag = e.tagName;
             if (!tag) { return; }
+            // 已经上过色的节点不再重复读样式：换页、滚动加载时会全页扫 4000 个节点，
+            // 每个都 getComputedStyle + getBoundingClientRect 就是几秒白屏的来源。
+            if (e.__xhsTinted && e.isConnected) { return; }
             if (tag === 'IMG' || tag === 'VIDEO' || tag === 'CANVAS' ||
                 tag === 'SCRIPT' || tag === 'STYLE' || tag === 'IFRAME') { return; }
             var cls = (e.className || '').toString().toLowerCase();
@@ -949,19 +952,39 @@ enum ReaderStyle {
             }
           }, 8000);
 
+          // 通知站点重新计算列数。必须合并：resize 是同步派发的，
+          // 在 resize 监听里再派发 resize 会无限递归，站点虚拟列表被反复重算，
+          // 从笔记详情返回首页时就只剩一张图、几秒后才回魂。
+          var relayoutPending = false;
+          function scheduleRelayout() {
+            if (relayoutPending) { return; }
+            relayoutPending = true;
+            var run = function () {
+              relayoutPending = false;
+              window.dispatchEvent(new Event('resize'));
+            };
+            if (window.requestAnimationFrame) { requestAnimationFrame(run); }
+            else { setTimeout(run, 16); }
+          }
+
           function applyFit(cfg) {
             var root = document.documentElement;
-            // 不再接管信息流布局（会破坏站点的虚拟列表与翻页判定），
-            // 只负责在侧栏宽度变化后促使站点重新计算一次列数。
+            // 不再接管信息流布局（会破坏站点的虚拟列表与翻页判定）。
+            // 列数由站点按窗口宽度自己算，这里只在侧栏状态变化时催一次重排。
             root.classList.remove('__xhs-fit');
-            if (cfg.autoFit) {
-              window.dispatchEvent(new Event('resize'));
-            }
+            if (cfg.autoFit) { scheduleRelayout(); }
           }
 
           function syncContainerHeight() {}
 
-          function apply(cfg) {
+          // 换页（首页 → 消息 / 通知 / 个人页 / 笔记详情往返）后颜色要重新校准。
+          // 只补没上过色的节点，不做「整页清空再重涂」——那会让内容先白一下再回来。
+          function retintIncremental() {
+            tinted = tinted.filter(function (el) { return el.isConnected; });
+            if (!document.documentElement.classList.contains('__xhs-dark')) { return; }
+            retintRoot(document.body);
+          }
+
             current = cfg;
             ensureBase();
 
@@ -998,11 +1021,11 @@ enum ReaderStyle {
             hideExtras();
             applyFit(cfg);
 
-            // 主题切换后重绘一次；懒渲染的区块要等一会儿才出现，补几拍
+            // 主题切换后整页重绘一次；懒渲染的区块要等一会儿才出现，后面几拍只补新节点
             retint();
-            setTimeout(retint, 350);
-            setTimeout(retint, 1200);
-            setTimeout(retint, 2600);
+            setTimeout(retintIncremental, 350);
+            setTimeout(retintIncremental, 1200);
+            setTimeout(retintIncremental, 2600);
           }
 
           window.__xhsReader = {
@@ -1017,32 +1040,22 @@ enum ReaderStyle {
 
           ensureBase();
 
-          window.addEventListener('resize', function () {
-            if (current && current.autoFit) {
-              window.dispatchEvent(new Event('resize'));
-            }
-          });
-
           // SPA 路由后 .feeds-container 会重建，重新挂一次
           var lastFeeds = null;
           var lastPath = location.pathname;
           setInterval(function () {
-            // 换页（首页 → 消息 / 通知 / 个人页）后颜色要重新校准一次
+            // 换页（首页 → 消息 / 通知 / 个人页 / 笔记详情往返）后颜色要重新校准一次
             if (location.pathname !== lastPath) {
               lastPath = location.pathname;
-              setTimeout(retint, 600);
+              setTimeout(retintIncremental, 300);
             }
             ensureReadingEntry();
             var fc = document.querySelector('.feeds-container');
             if (fc !== lastFeeds) {
               lastFeeds = fc;
-              if (current) {
-                applySidebar(current.hideSidebar);
-                applyFit(current);
-              }
+              // 只补色，不碰布局：这里再催一次重排会打断站点从详情页返回的过渡
+              if (current) { setTimeout(retintIncremental, 120); }
             }
-            // 站点每次增多内容都会改写容器高度，跟着同步，别让页面滚到半路停住
-            if (current && current.autoFit) { syncContainerHeight(); }
           }, 1200);
         })();
         """
