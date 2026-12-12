@@ -591,6 +591,42 @@ enum ReaderStyle {
             pad.insertBefore(group, pad.firstChild);
           }
 
+          // 「更多」弹层是点开才创建、关掉就销毁的，光靠 1.2 秒定时器补，
+          // 用户点开时常常还没轮到那一拍，看起来就是"设置没了"。
+          // 这里在鼠标进入信息区时就补、DOM 一变也补，30ms 合并。
+          var ensureScheduled = false;
+          function scheduleEnsureEntry() {
+            if (ensureScheduled) { return; }
+            ensureScheduled = true;
+            setTimeout(function () {
+              ensureScheduled = false;
+              ensureReadingEntry();
+            }, 30);
+          }
+
+          function watchMenu() {
+            document.addEventListener('mouseover', function (ev) {
+              var t = ev.target;
+              if (t && t.closest && t.closest('.information-container')) { scheduleEnsureEntry(); }
+            }, true);
+            document.addEventListener('click', function (ev) {
+              var t = ev.target;
+              if (t && t.closest && t.closest('.information-container')) { scheduleEnsureEntry(); }
+            }, true);
+            if (!document.body) { return; }
+            new MutationObserver(function (muts) {
+              for (var i = 0; i < muts.length; i++) {
+                var nodes = muts[i].addedNodes;
+                for (var j = 0; j < nodes.length; j++) {
+                  var n = nodes[j];
+                  if (n.nodeType !== 1) { continue; }
+                  if (n.classList && n.classList.contains('information-pad')) { scheduleEnsureEntry(); return; }
+                  if (n.querySelector && n.querySelector('.information-pad')) { scheduleEnsureEntry(); return; }
+                }
+              }
+            }).observe(document.body, { childList: true, subtree: true });
+          }
+
           function hideExtras() {
             // 只压备案与协议块，底部的「更多」要留着（里面是帮助与设置入口）
             var infos = document.querySelectorAll('.app-info, .about-us-block');
@@ -985,6 +1021,7 @@ enum ReaderStyle {
             retintRoot(document.body);
           }
 
+          function apply(cfg) {
             current = cfg;
             ensureBase();
 
@@ -1039,6 +1076,7 @@ enum ReaderStyle {
           };
 
           ensureBase();
+          watchMenu();
 
           // SPA 路由后 .feeds-container 会重建，重新挂一次
           var lastFeeds = null;

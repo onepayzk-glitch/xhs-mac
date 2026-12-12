@@ -26,6 +26,14 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 SOURCES=("$ROOT"/Sources/*.swift)
 echo "==> 编译源文件（${#SOURCES[@]} 个）"
 
+echo "==> 检查注入脚本语法"
+swiftc -swift-version 5 -sdk "$SDK" \
+  -framework JavaScriptCore \
+  -o "$ROOT/build/checkscript" \
+  "$ROOT/Sources/ReadingSettings.swift" "$ROOT/Sources/ReaderStyle.swift" \
+  "$ROOT/Tools/checkscript.swift"
+"$ROOT/build/checkscript"
+
 compile() {
   local arch="$1"
   local out="$2"
