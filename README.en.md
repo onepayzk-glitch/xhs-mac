@@ -51,7 +51,7 @@ This takes a different route: **load the site in the system's own WKWebView and 
 
 Skip the command line entirely:
 
-**[Download 1.0.3 (universal — Apple Silicon + Intel)](https://github.com/onepayzk-glitch/xhs-mac/releases/latest)**
+**[Download 1.0.4 (universal — Apple Silicon + Intel)](https://github.com/onepayzk-glitch/xhs-mac/releases/latest)**
 
 Unzip, drag 「小红书.app」 into `/Applications`. It is ad-hoc signed rather than notarized, so the first launch needs **right-click → Open**; if macOS still complains, run `xattr -cr /Applications/小红书.app`.
 

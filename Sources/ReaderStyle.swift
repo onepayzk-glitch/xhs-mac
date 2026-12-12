@@ -227,8 +227,16 @@ enum ReaderStyle {
         html.__xhs-themed .side-bar li.active-channel a {
           color: var(--xhs-accent) !important;
         }
-        html.__xhs-themed .side-bar .active-channel a {
+        /* 强调色底色要画在 li 上：站点给 li 的就是整行宽度 + 999px 圆角，
+           而里面那个 a 是左右各内缩 14px 的子块、圆角为 0，
+           直接给 a 上色就是一块方角矩形，看着像贴错了位置。 */
+        html.__xhs-themed .side-bar li.active-channel {
           background-color: color-mix(in srgb, var(--xhs-accent) 14%, transparent) !important;
+          border-radius: 999px !important;
+        }
+        html.__xhs-themed .side-bar .active-channel a,
+        html.__xhs-themed .side-bar .active-channel a:hover {
+          background-color: transparent !important;
         }
         html.__xhs-themed .side-bar .active-channel svg,
         html.__xhs-themed .side-bar .active-channel use {

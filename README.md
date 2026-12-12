@@ -55,7 +55,7 @@
 
 不想碰命令行的话，直接下打包好的：
 
-**[下载 1.0.3（通用二进制，Apple Silicon + Intel）](https://github.com/onepayzk-glitch/xhs-mac/releases/latest)**
+**[下载 1.0.4（通用二进制，Apple Silicon + Intel）](https://github.com/onepayzk-glitch/xhs-mac/releases/latest)**
 
 解压后把「小红书.app」拖进「应用程序」。作者没有 Apple 开发者证书，只做了本地签名，所以第一次打开要**右键 →「打开」**；要是还提示"已损坏"，执行一次 `xattr -cr /Applications/小红书.app`。
 
