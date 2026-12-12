@@ -1,0 +1,28 @@
+# 构建产物
+build/
+*.app
+*.iconset
+
+# Xcode / Swift
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+*.dSYM
+
+# 系统
+.DS_Store
+._*
+Thumbs.db
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 本地临时
+*.log
+/tmp/
+
+# 本地截图存档（发布版只保留 docs/ 内压缩图）
+screenshots/
