@@ -47,6 +47,14 @@ This takes a different route: **load the site in the system's own WKWebView and 
 - Notification and message pages aligned with the home feed instead of being pushed toward the middle of the screen
 - `open -a 小红书 <url>` jumps straight to any page
 
+## Download
+
+Skip the command line entirely:
+
+**[Download 1.0.1 (universal — Apple Silicon + Intel)](https://github.com/onepayzk-glitch/xhs-mac/releases/latest)**
+
+Unzip, drag 「小红书.app」 into `/Applications`. It is ad-hoc signed rather than notarized, so the first launch needs **right-click → Open**; if macOS still complains, run `xattr -cr /Applications/小红书.app`.
+
 ## Install
 
 ```bash
