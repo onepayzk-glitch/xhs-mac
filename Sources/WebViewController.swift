@@ -373,6 +373,14 @@ final class WebViewController: NSViewController {
     /// 从创作者中心回到阅读页：优先退回浏览器历史里的上一个主站页面，
     /// 这样滚动位置和之前的阅读上下文都还在；没有历史就回到发现页。
     @objc func goBackToReading() {
+        // 已经在主站信息流/笔记页时，这个按钮等价于「回到顶部」，
+        // 不做无意义的 goBack（否则会退到上一个笔记，看起来像坏了）。
+        if let url = webView.url, !Self.isOffsite(url) {
+            let path = url.path
+            webView.evaluateJavaScript(
+                "window.scrollTo({top:0,behavior:'smooth'});1", completionHandler: nil)
+            if path.isEmpty || path == "/" || path == "/explore" { return }
+        }
         if let back = webView.backForwardList.backItem,
            let host = back.url.host,
            !host.lowercased().hasPrefix("creator.") {

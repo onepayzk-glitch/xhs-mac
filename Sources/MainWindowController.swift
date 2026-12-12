@@ -65,6 +65,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return button
         }
 
+        /// 带文字标题的按钮：图标 + 文字，用系统圆角边框，
+        /// 这样在标题栏里一眼能看出是什么功能，不用去猜图标。
+        func makeLabeledButton(_ title: String, _ symbol: String, _ tip: String,
+                               _ action: Selector, _ target: AnyObject?) -> NSButton {
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            let button = NSButton(title: title, target: target, action: action)
+            button.image = image
+            button.imagePosition = .imageLeading
+            button.imageScaling = .scaleProportionallyDown
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: 12, weight: .medium)
+            button.toolTip = tip
+            button.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                button.heightAnchor.constraint(equalToConstant: 22)
+            ])
+            return button
+        }
+
         let sidebarButton = makeButton("sidebar.left", "收起 / 展开侧边栏（⌘\\）",
                                        #selector(WebViewController.toggleSidebar),
                                        webViewController)
@@ -74,16 +94,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         // 创作者中心是独立子域，站内没有回主站的入口，
         // 这里在标题栏给一个「返回阅读」，只在创作者中心出现。
-        let backButton = makeButton("chevron.backward", "返回阅读（⌘[）",
-                                    #selector(WebViewController.goBackToReading),
-                                    webViewController)
-        // 不留空位：按钮始终参与布局，只用透明度控制可见性。
-        // 动态 isHidden 会让 NSStackView 重排，标题栏 accessory 不会跟着变宽，
-        // 结果整组按钮被裁到只剩最后一个。
-        // 常驻显示，主站页面上是淡的、不可点；进了创作者中心才亮起来。
-        // 之前用 alpha 0 藏起来，用户根本不知道这个位置有入口。
-        backButton.alphaValue = 0.5
-        backButton.isEnabled = false
+        let backButton = makeLabeledButton("返回阅读", "chevron.backward", "返回阅读 / 回到顶部（⌘[）",
+                                          #selector(WebViewController.goBackToReading),
+                                          webViewController)
+        // 常驻显示、始终可点，并且带文字标题：
+        // 只用图标时用户既找不到也不知道是什么。文字按钮占位固定，
+        // 不靠 isHidden 切换（NSStackView 重排会让标题栏 accessory 裁掉按钮）。
+        backButton.contentTintColor = .labelColor
         self.backButton = backButton
 
         // 两条路都接上：导航回调负责「换页」，KVO 负责「站内 pushState」。
@@ -102,7 +119,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // NSView 没有 intrinsicContentSize，标题栏 accessory 只认 view.frame。
         // 之前只给 holder 加了宽高约束、frame 仍是 .zero，于是整组按钮被排成 0×0，
         // 表现就是标题栏右侧什么都不显示。这里必须给出真实 frame。
-        let holder = NSView(frame: NSRect(x: 0, y: 0, width: 104, height: 28))
+        let holder = NSView(frame: NSRect(x: 0, y: 0, width: 176, height: 28))
         holder.autoresizingMask = [.width, .height]
         holder.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -138,10 +155,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func setBackButtonVisible(_ visible: Bool) {
+    /// 离开主站（创作者中心、外链）时按钮变成强调色，提示这里有明确出口；
+    /// 回到主站恢复常态。文字始终可读，不再用透明度藏东西。
+    private func setBackButtonVisible(_ active: Bool) {
         guard let button = backButton else { return }
-        button.isEnabled = visible
-        button.alphaValue = visible ? 1 : 0.5
+        button.contentTintColor = active ? .controlAccentColor : .labelColor
     }
 
     /// 直接盯 webView.url：比依赖导航回调更可靠，
