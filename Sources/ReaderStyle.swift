@@ -13,7 +13,7 @@ enum ReaderStyle {
 
     // MARK: - 静态样式表（含全部主题）
 
-    static var baseCSS: String {
+    static let baseCSS: String = {
         var css = """
         /* ===================== 变量与主题 ===================== */
         html.__xhs-themed {
@@ -519,11 +519,11 @@ enum ReaderStyle {
         """
 
         return css
-    }
+    }()
 
     // MARK: - 运行时脚本
 
-    static var runtimeScript: String {
+    static let runtimeScript: String = {
         """
         (function () {
           if (window.__xhsReader) { return; }
@@ -657,15 +657,19 @@ enum ReaderStyle {
               }
             }
             ensureReadingEntry();
-            var nodes = document.querySelectorAll('a, div, span, li');
+            // 顶部「创作中心 / 业务合作」、侧栏「关于我们」这类运营入口。
+            // 只认 <a>、侧栏 <li> 和菜单项三种，不再整页扫 a/div/span/li——
+            // 那个选择器在长列表页上要遍历上万个节点，每次 apply 都明显掉帧。
+            // 命中的节点打标记，后续 apply 直接跳过。
+            var nodes = document.querySelectorAll('a, .side-bar li, .information-pad .menu-item');
             for (var i = 0; i < nodes.length; i++) {
               var el = nodes[i];
+              if (el.__xhsHidden) continue;
               var t = (el.textContent || '').trim();
               if (t.length === 0 || t.length > 6) continue;
               if (EXTRA_TEXTS.indexOf(t) < 0) continue;
               if (el.children.length > 2) continue;
-              var r = el.getBoundingClientRect();
-              if (r.width < 4) continue;
+              el.__xhsHidden = true;
               el.style.setProperty('display', 'none', 'important');
             }
           }
@@ -918,25 +922,58 @@ enum ReaderStyle {
             }
           }
 
-          function retintRoot(root) {
+          // ---------- 增量着色：分片执行，绝不长时间占住主线程 ----------
+          // 切页、滚动加载会一次插入成百上千个节点，逐个 getComputedStyle
+          // 会强制同步布局，一卡就是几百毫秒。这里改成入队 + 每帧最多 6ms
+          // 的切片，首屏和切页都不会出现「点一下定一下」。
+          var tintQueue = [];
+          var tintRunning = false;
+          var raf = window.requestAnimationFrame ||
+            function (fn) { return setTimeout(fn, 16); };
+          // 切片调度用定时器而不是 rAF：窗口被遮挡或站点暂停合成时，
+          // rAF 会停摆，着色就永远补不完。定时器慢一点，但一定会跑完。
+          var kick = function (fn) { return setTimeout(fn, 0); };
+
+          function enqueueTint(root) {
             if (!root || !root.querySelectorAll) { return; }
-            analyzeEl(root);
+            if (!root.__xhsTinted) { tintQueue.push(root); }
             var list = root.querySelectorAll('*');
             var limit = Math.min(list.length, 4000);
-            for (var i = 0; i < limit; i++) { analyzeEl(list[i]); }
+            for (var i = 0; i < limit; i++) {
+              var el = list[i];
+              if (!el.__xhsTinted) { tintQueue.push(el); }
+            }
+            if (!tintRunning && tintQueue.length) {
+              tintRunning = true;
+              kick(drainTint);
+            }
           }
 
+          function drainTint() {
+            var start = window.performance ? performance.now() : Date.now();
+            while (tintQueue.length) {
+              var el = tintQueue.pop();
+              if (el.isConnected && !el.__xhsTinted) { analyzeEl(el); }
+              var now = window.performance ? performance.now() : Date.now();
+              if (now - start > 6) { break; }
+            }
+            if (tintQueue.length) {
+              kick(drainTint);
+            } else {
+              tintRunning = false;
+            }
+          }
+
+          // 主题变了才需要推倒重来：清掉所有行内改写，再整页重扫一遍
           function retint() {
-            // 页面换了几轮之后，数组里会堆着大量已从文档树摘掉的节点
             tinted = tinted.filter(function (el) { return el.isConnected; });
             clearTint();
-            var root = document.documentElement;
-            if (!root.classList.contains('__xhs-dark')) { return; }
-            retintRoot(document.body);
+            tintQueue.length = 0;
+            if (!document.documentElement.classList.contains('__xhs-dark')) { return; }
+            enqueueTint(document.body);
           }
 
-          // SPA 增量渲染（滚动加载、点赞后重排、切页）会不断插入未配色节点，
-          // 这里只重扫新插入的子树，700ms 合并一次，避免整页重算拖慢滚动。
+          // SPA 增量渲染（滚动加载、点赞后重排、切页）：只补新插入的子树
           var pendingRoots = [];
           var pendingSingles = [];
           var tintTimer = null;
@@ -963,13 +1000,16 @@ enum ReaderStyle {
               var singles = pendingSingles;
               pendingRoots = [];
               pendingSingles = [];
-              for (var a = 0; a < roots.length && a < 60; a++) {
-                if (roots[a].isConnected) { retintRoot(roots[a]); }
+              for (var a = 0; a < roots.length && a < 40; a++) {
+                if (roots[a].isConnected) { enqueueTint(roots[a]); }
               }
-              for (var b = 0; b < singles.length && b < 80; b++) {
-                if (singles[b].isConnected) { analyzeEl(singles[b]); }
+              for (var b = 0; b < singles.length && b < 60; b++) {
+                if (singles[b].isConnected && !singles[b].__xhsTinted) {
+                  tintQueue.push(singles[b]);
+                }
               }
-            }, 600);
+              if (!tintRunning && tintQueue.length) { tintRunning = true; kick(drainTint); }
+            }, 250);
           });
           if (document.body) {
             mo.observe(document.body, {
@@ -981,12 +1021,11 @@ enum ReaderStyle {
           }
 
           // 兜底巡检：懒渲染、CSP 拦截、脚本先于内容执行等情况，
-          // MutationObserver 都可能漏。这里在浏览器空闲时低频补扫一遍，
-          // 已经处理过的节点不会重复记账，代价只有一次样式读取。
+          // MutationObserver 都可能漏。空闲时低频补扫，切片执行不占主线程。
           function idleSweep() {
             if (document.hidden) { return; }
             if (!document.documentElement.classList.contains('__xhs-dark')) { return; }
-            retintRoot(document.body);
+            enqueueTint(document.body);
           }
           setInterval(function () {
             if (window.requestIdleCallback) {
@@ -994,43 +1033,26 @@ enum ReaderStyle {
             } else {
               setTimeout(idleSweep, 600);
             }
-          }, 8000);
+          }, 10000);
 
           // 通知站点重新计算列数。必须合并：resize 是同步派发的，
           // 在 resize 监听里再派发 resize 会无限递归，站点虚拟列表被反复重算，
           // 从笔记详情返回首页时就只剩一张图、几秒后才回魂。
+          // 只在侧栏展开/收起这种真正改变内容宽度的时候催一次。
           var relayoutPending = false;
           function scheduleRelayout() {
             if (relayoutPending) { return; }
             relayoutPending = true;
-            var run = function () {
+            raf(function () {
               relayoutPending = false;
               window.dispatchEvent(new Event('resize'));
-            };
-            if (window.requestAnimationFrame) { requestAnimationFrame(run); }
-            else { setTimeout(run, 16); }
-          }
-
-          function applyFit(cfg) {
-            var root = document.documentElement;
-            // 不再接管信息流布局（会破坏站点的虚拟列表与翻页判定）。
-            // 列数由站点按窗口宽度自己算，这里只在侧栏状态变化时催一次重排。
-            root.classList.remove('__xhs-fit');
-            if (cfg.autoFit) { scheduleRelayout(); }
-          }
-
-          function syncContainerHeight() {}
-
-          // 换页（首页 → 消息 / 通知 / 个人页 / 笔记详情往返）后颜色要重新校准。
-          // 只补没上过色的节点，不做「整页清空再重涂」——那会让内容先白一下再回来。
-          function retintIncremental() {
-            tinted = tinted.filter(function (el) { return el.isConnected; });
-            if (!document.documentElement.classList.contains('__xhs-dark')) { return; }
-            retintRoot(document.body);
+            });
           }
 
           function apply(cfg) {
             current = cfg;
+            var pre = document.getElementById('__xhs_pre__');
+            if (pre && pre.parentNode) { pre.parentNode.removeChild(pre); }
             ensureBase();
 
             var root = document.documentElement;
@@ -1064,13 +1086,11 @@ enum ReaderStyle {
             applySidebar(cfg.hideSidebar);
             hideChannels();
             hideExtras();
-            applyFit(cfg);
+            if (cfg.autoFit) { scheduleRelayout(); }
 
-            // 主题切换后整页重绘一次；懒渲染的区块要等一会儿才出现，后面几拍只补新节点
+            // 主题换了就整页重涂一遍；懒渲染的区块随后由 MutationObserver
+            // 与空闲巡检补，不再额外排三拍全页扫描。
             retint();
-            setTimeout(retintIncremental, 350);
-            setTimeout(retintIncremental, 1200);
-            setTimeout(retintIncremental, 2600);
           }
 
           window.__xhsReader = {
@@ -1079,30 +1099,79 @@ enum ReaderStyle {
               if (!current) { return; }
               current.hideSidebar = value;
               applySidebar(value);
-            },
-            columns: function(){ return 0; }
+              scheduleRelayout();
+            }
           };
 
           ensureBase();
           watchMenu();
 
-          // SPA 路由后 .feeds-container 会重建，重新挂一次
+          // 路由切换即时响应：站点用 history API 改地址，不必等轮询。
+          // 只挂一次 pushState / replaceState，60ms 后补一次增量着色。
+          (function () {
+            var bump = function () {
+              setTimeout(function () {
+                ensureReadingEntry();
+                if (current) { enqueueTint(document.body); }
+              }, 60);
+            };
+            ['pushState', 'replaceState'].forEach(function (k) {
+              var orig = history[k];
+              history[k] = function () {
+                var r = orig.apply(this, arguments);
+                bump();
+                return r;
+              };
+            });
+            window.addEventListener('popstate', bump);
+          })();
+
+          // 兜底：路由变化或信息流容器重建时再补一次（懒渲染、脚本竞态都可能漏）
           var lastFeeds = null;
-          var lastPath = location.pathname;
           setInterval(function () {
-            // 换页（首页 → 消息 / 通知 / 个人页 / 笔记详情往返）后颜色要重新校准一次
-            if (location.pathname !== lastPath) {
-              lastPath = location.pathname;
-              setTimeout(retintIncremental, 300);
-            }
             ensureReadingEntry();
             var fc = document.querySelector('.feeds-container');
             if (fc !== lastFeeds) {
               lastFeeds = fc;
               // 只补色，不碰布局：这里再催一次重排会打断站点从详情页返回的过渡
-              if (current) { setTimeout(retintIncremental, 120); }
+              if (current && fc) { enqueueTint(document.body); }
             }
-          }, 1200);
+          }, 3000);
+        })();
+        """
+    }()
+
+    // MARK: - 首屏预着色
+
+    /// 在 documentStart 阶段注入：HTML 一解析出来就是主题底色，
+    /// 不再出现「先白一下、didFinish 后再变黑」的闪屏。
+    /// 运行时 apply() 会把这个临时样式表摘掉，交回静态样式表接管。
+    static func preThemeScript(_ settings: ReadingSettings) -> String {
+        guard settings.theme != "original" else { return "" }
+        let theme = ReadingThemes.theme(id: settings.theme)
+        var css = """
+        html, body, #app, .feeds-page, .main-container, .side-bar, .header-container,
+        .note-detail-mask, .note-scroller { background-color: \(theme.background) !important;
+          background-image: none !important; color: \(theme.textPrimary) !important; }
+        .channel-container, .channel-scroll-container { display: none !important; }
+        """
+        if settings.hideScrollbar {
+            css += """
+            ::-webkit-scrollbar { width: 0 !important; height: 0 !important; }
+            """
+        }
+        let themeClass = settings.theme == "original" ? "" : "html.classList.add('__xhs-theme-\(settings.theme)');"
+        return """
+        (function () {
+          var d = document;
+          var st = d.createElement('style');
+          st.id = '__xhs_pre__';
+          st.textContent = \(jsString(css));
+          (d.head || d.documentElement).appendChild(st);
+          var html = d.documentElement;
+          html.classList.add('__xhs-themed');
+          \(themeClass)
+          \(theme.isDark ? "html.classList.add('__xhs-dark');" : "")
         })();
         """
     }
@@ -1110,7 +1179,7 @@ enum ReaderStyle {
     // MARK: - 设置序列化
 
     static func settingsJSON(_ settings: ReadingSettings) -> String {
-        var dict: [String: Any] = [
+        let dict: [String: Any] = [
             "theme": settings.theme,
             "isDark": ReadingThemes.theme(id: settings.theme).isDark,
             "fontFamily": settings.fontFamily,
@@ -1121,7 +1190,6 @@ enum ReaderStyle {
             "reduceMotion": settings.reduceMotion,
             "customCSS": settings.customCSS,
         ]
-        dict["customCSS"] = settings.customCSS
         guard let data = try? JSONSerialization.data(withJSONObject: dict, options: []),
               let json = String(data: data, encoding: .utf8) else {
             return "{}"

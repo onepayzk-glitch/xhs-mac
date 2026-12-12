@@ -112,6 +112,41 @@ final class WebViewController: NSViewController {
 
     // MARK: - WebView 构建
 
+    /// 统一下发注入脚本。
+    ///
+    /// 首屏预着色（主题底色 + 隐藏顶部频道条）放在 documentStart，
+    /// HTML 一解析出来就是对的颜色，不会先白一下再变黑；
+    /// 其余脚本走 documentEnd，页面结构就绪后再动手。
+    /// 设置变了就重装一次，下一次导航立即生效，无需额外重载。
+    private func installUserScripts(_ controller: WKUserContentController,
+                                    settings: ReadingSettings) {
+        controller.removeAllUserScripts()
+
+        let preTheme = ReaderStyle.preThemeScript(settings)
+        if !preTheme.isEmpty {
+            controller.addUserScript(WKUserScript(
+                source: preTheme,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true
+            ))
+        }
+        controller.addUserScript(WKUserScript(
+            source: WebScripts.bootstrap,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
+        controller.addUserScript(WKUserScript(
+            source: ReaderStyle.runtimeScript,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        controller.addUserScript(WKUserScript(
+            source: WebScripts.badgeScript,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+    }
+
     private func makeWebView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
@@ -126,26 +161,8 @@ final class WebViewController: NSViewController {
             configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         }
 
-        let userScript = WKUserScript(
-            source: WebScripts.bootstrap,
-            injectionTime: .atDocumentEnd,
-            forMainFrameOnly: false
-        )
-        configuration.userContentController.addUserScript(userScript)
-
-        // 阅读外观运行时（主题 / 字体 / 列数 / 侧栏），一次注入，之后只切 class
-        let readerScript = WKUserScript(
-            source: ReaderStyle.runtimeScript,
-            injectionTime: .atDocumentEnd,
-            forMainFrameOnly: true
-        )
-        configuration.userContentController.addUserScript(readerScript)
-
-        // Dock 未读角标：Web 端给不了，靠轮询导航红点补上
-        configuration.userContentController.add(badgeHandler, name: "xhsBadge")
-        configuration.userContentController.addUserScript(
-            WKUserScript(source: WebScripts.badgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
-        )
+        installUserScripts(configuration.userContentController,
+                           settings: SettingsModel.shared.settings)
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent = Self.userAgent(for: SettingsModel.shared.settings.deviceMode)
@@ -310,6 +327,9 @@ final class WebViewController: NSViewController {
 
     func applyReadingSettings(_ settings: ReadingSettings) {
         guard isViewLoaded else { return }
+
+        // 预着色脚本带着当前主题色，设置一变就重装，下一次导航即可无闪切换
+        installUserScripts(webView.configuration.userContentController, settings: settings)
 
         // 标题栏那 52pt 是原生窗口底色，不跟着网页主题走的话，
         // 深色主题下会留一条刺眼的白边。这里让它跟随主题。

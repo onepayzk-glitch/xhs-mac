@@ -11,8 +11,6 @@ enum WebScripts {
 
     /// 完整 Safari UA。WKWebView 默认 UA 缺少 `Version/... Safari/...` 片段，
     /// 部分站点会把它当成非标准浏览器并降级渲染，补齐后兼容性更好。
-    static let userAgent = macUserAgent
-
     static let macUserAgent = """
     Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15
     """

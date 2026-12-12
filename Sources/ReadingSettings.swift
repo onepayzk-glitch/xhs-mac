@@ -249,8 +249,6 @@ enum ReadingSettingsStore {
     private static var backupURL: URL { dir.appendingPathComponent("settings.bak.json") }
 
     static func load() -> ReadingSettings {
-        let fm = FileManager.default
-
         if let data = try? Data(contentsOf: fileURL),
            var decoded = try? JSONDecoder().decode(ReadingSettings.self, from: data) {
             let migrated = ReadingThemes.migrate(decoded.theme)
