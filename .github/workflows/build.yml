@@ -1,0 +1,52 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compile:
+    name: compile (macOS universal)
+    runs-on: macos-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          swiftc --version
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Verify output
+        run: |
+          set -e
+          APP="build/小红书.app"
+          test -d "$APP"
+          test -f "$APP/Contents/MacOS/XHS"
+          test -f "$APP/Contents/Resources/AppIcon.icns"
+          ARCHS="$(lipo -archs "$APP/Contents/MacOS/XHS")"
+          echo "arch: $ARCHS"
+          echo "$ARCHS" | grep -q arm64
+          echo "$ARCHS" | grep -q x86_64
+          plutil -lint "$APP/Contents/Info.plist"
+          codesign -dv "$APP" 2>&1 | head -5
+          echo "size: $(du -sh "$APP" | cut -f1)"
+
+      - name: Package
+        run: |
+          cd build
+          ditto -c -k --sequesterRsrc --keepParent "小红书.app" "XHS-Mac-universal.zip"
+          ls -lh XHS-Mac-universal.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XHS-Mac-universal
+          path: build/XHS-Mac-universal.zip
+          retention-days: 14
