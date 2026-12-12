@@ -80,7 +80,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // 不留空位：按钮始终参与布局，只用透明度控制可见性。
         // 动态 isHidden 会让 NSStackView 重排，标题栏 accessory 不会跟着变宽，
         // 结果整组按钮被裁到只剩最后一个。
-        backButton.alphaValue = 0
+        // 常驻显示，主站页面上是淡的、不可点；进了创作者中心才亮起来。
+        // 之前用 alpha 0 藏起来，用户根本不知道这个位置有入口。
+        backButton.alphaValue = 0.5
         backButton.isEnabled = false
         self.backButton = backButton
 
@@ -138,13 +140,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private func setBackButtonVisible(_ visible: Bool) {
         guard let button = backButton else { return }
-        if visible {
-            button.alphaValue = 1
-            button.isEnabled = true
-        } else {
-            button.alphaValue = 0
-            button.isEnabled = false
-        }
+        button.isEnabled = visible
+        button.alphaValue = visible ? 1 : 0.5
     }
 
     /// 直接盯 webView.url：比依赖导航回调更可靠，
