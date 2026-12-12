@@ -34,10 +34,16 @@ final class WebViewController: NSViewController {
     /// 进入创作者中心前的最后一个主站页面。创作者中心是独立子域，
     /// 站内没有回主站的入口，只能靠这个记下来的地址退回去。
     private var lastReadingURL: URL?
-    /// 当前是否停在创作者中心；标题栏据此显示「返回阅读」。
+    /// 当前是否已经离开主站（创作者中心、外链）；标题栏据此显示「返回阅读」。
     var onCreatorStateChange: ((Bool) -> Void)?
     var isCreatorPage: Bool {
-        ((webView.url?.host ?? "").lowercased().hasPrefix("creator."))
+        Self.isOffsite(webView.url)
+    }
+
+    /// 主站域名之外的页面都算「离开阅读」：creator.*、直播后台、外链。
+    static func isOffsite(_ url: URL?) -> Bool {
+        guard let host = url?.host?.lowercased(), !host.isEmpty else { return false }
+        return host != "xiaohongshu.com" && host != "www.xiaohongshu.com"
     }
 
     deinit {

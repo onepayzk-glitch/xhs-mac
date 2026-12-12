@@ -85,25 +85,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         self.backButton = backButton
 
         // 两条路都接上：导航回调负责「换页」，KVO 负责「站内 pushState」。
-        webViewController.onCreatorStateChange = { [weak self] isCreator in
-            self?.setBackButtonVisible(isCreator)
+        // 只要离开主站（创作者中心、外链）就把「返回阅读」露出来，
+        // 这些页面本身都没有回主站的入口。
+        webViewController.onCreatorStateChange = { [weak self] isOffsite in
+            self?.setBackButtonVisible(isOffsite)
         }
 
         let stack = NSStackView(views: [backButton, sidebarButton, settingsButton])
         stack.orientation = .horizontal
         stack.spacing = 2
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
-
-        let holder = NSView()
-        holder.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        // holder 宽度写死：accessory 不会随内容变宽，
-        // 让 stack 自适应会把左边的按钮裁掉。
+
+        // NSView 没有 intrinsicContentSize，标题栏 accessory 只认 view.frame。
+        // 之前只给 holder 加了宽高约束、frame 仍是 .zero，于是整组按钮被排成 0×0，
+        // 表现就是标题栏右侧什么都不显示。这里必须给出真实 frame。
+        let holder = NSView(frame: NSRect(x: 0, y: 0, width: 104, height: 28))
+        holder.autoresizingMask = [.width, .height]
+        holder.addSubview(stack)
         NSLayoutConstraint.activate([
-            holder.widthAnchor.constraint(equalToConstant: 96),
-            holder.heightAnchor.constraint(equalToConstant: 28),
             stack.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -6),
-            stack.centerYAnchor.constraint(equalTo: holder.centerYAnchor)
+            stack.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: holder.leadingAnchor, constant: 6)
         ])
 
         let accessory = NSTitlebarAccessoryViewController()
@@ -149,8 +152,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func observeCreatorState() {
         guard let webView = webViewController.webView else { return }
         urlObservation = webView.observe(\.url, options: [.new, .initial]) { [weak self] view, _ in
-            let isCreator = ((view.url?.host ?? "").lowercased().hasPrefix("creator."))
-            DispatchQueue.main.async { self?.setBackButtonVisible(isCreator) }
+            let isOffsite = WebViewController.isOffsite(view.url)
+            DispatchQueue.main.async { self?.setBackButtonVisible(isOffsite) }
         }
     }
 

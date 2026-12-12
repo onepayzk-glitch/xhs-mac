@@ -661,7 +661,7 @@ enum ReaderStyle {
             // 只认 <a>、侧栏 <li> 和菜单项三种，不再整页扫 a/div/span/li——
             // 那个选择器在长列表页上要遍历上万个节点，每次 apply 都明显掉帧。
             // 命中的节点打标记，后续 apply 直接跳过。
-            var nodes = document.querySelectorAll('a, .side-bar li, .information-pad .menu-item');
+            var nodes = document.querySelectorAll('a, button, .side-bar *, .information-pad .menu-item');
             for (var i = 0; i < nodes.length; i++) {
               var el = nodes[i];
               if (el.__xhsHidden) continue;
