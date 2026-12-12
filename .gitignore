@@ -26,3 +26,6 @@ Thumbs.db
 
 # 本地截图存档（发布版只保留 docs/ 内压缩图）
 screenshots/
+
+# 本地发布包
+dist/
