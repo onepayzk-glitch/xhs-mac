@@ -30,6 +30,7 @@ This takes a different route: **load the site in the system's own WKWebView and 
 - Sidebar narrowed to exactly the icon-and-label width; collapsible with `⌘\`
 - Custom typeface and size, with separate scaling for body, headings, and secondary text
 - Optional maximum content width so lines don't run the full width on a large display
+- Multi-image notes get always-visible prev/next buttons on the image area (the site's own pair only appears on hover and is nearly transparent), and the counter in the corner tells you which slide you are on
 
 **Themes**
 
@@ -90,6 +91,7 @@ open build/小红书.app
 | Back from creator center | `⌘[` |
 | Zoom in / out / reset | `⌘+` `⌘-` `⌘0` |
 | Scroll to top | `⌘↑` |
+| Previous / next image | `←` `→` |
 | Back / forward | two-finger swipe |
 | Zoom | pinch |
 
